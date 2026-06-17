@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Play, Pause, Volume2, VolumeX, Maximize, RotateCcw, RotateCw, Gauge } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatTime } from '@/lib/format';
+import type { SubtitleTrack } from '@/lib/api';
 
 interface PlayerControlsProps {
   isPlaying: boolean;
@@ -14,6 +15,8 @@ interface PlayerControlsProps {
   isMuted: boolean;
   visible: boolean;
   playbackRate: number;
+  subtitles?: SubtitleTrack[];
+  activeSubtitleIndex: number | null;
   onTogglePlay: () => void;
   onScrubStart: () => void;
   onScrubChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -23,6 +26,7 @@ interface PlayerControlsProps {
   onToggleFullScreen: () => void;
   onSkip: (seconds: number) => void;
   onPlaybackRateChange: (rate: number) => void;
+  onSubtitleChange: (index: number | null) => void;
 }
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -39,6 +43,8 @@ export default function PlayerControls({
   isMuted,
   visible,
   playbackRate,
+  subtitles,
+  activeSubtitleIndex,
   onTogglePlay,
   onScrubStart,
   onScrubChange,
@@ -48,8 +54,10 @@ export default function PlayerControls({
   onToggleFullScreen,
   onSkip,
   onPlaybackRateChange,
+  onSubtitleChange,
 }: PlayerControlsProps) {
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
+  const [subtitleMenuOpen, setSubtitleMenuOpen] = useState(false);
 
   return (
     <motion.div
@@ -152,6 +160,56 @@ export default function PlayerControls({
               )}
             </AnimatePresence>
           </div>
+
+          {subtitles && subtitles.length > 0 && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setSubtitleMenuOpen((o) => !o)}
+                aria-label="Subtitles"
+                className={`${accentButtonClass} flex items-center gap-1 text-xs font-bold px-1.5 py-0.5 rounded border ${
+                  activeSubtitleIndex !== null
+                    ? 'border-blue-400 text-blue-400'
+                    : 'border-white/30 text-white/70'
+                }`}
+              >
+                CC
+              </button>
+              <AnimatePresence>
+                {subtitleMenuOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 8 }}
+                    transition={{ duration: 0.15 }}
+                    className="absolute bottom-full right-0 mb-2 bg-black/90 border border-white/10 rounded-lg overflow-hidden shadow-xl min-w-[7rem]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => { onSubtitleChange(null); setSubtitleMenuOpen(false); }}
+                      className={`block w-full text-left px-4 py-2 text-sm transition-colors cursor-pointer ${
+                        activeSubtitleIndex === null ? 'text-blue-400 bg-white/5' : 'text-white hover:bg-white/10'
+                      }`}
+                    >
+                      Off
+                    </button>
+                    {subtitles.map((track, i) => (
+                      <button
+                        key={track.id}
+                        type="button"
+                        onClick={() => { onSubtitleChange(i); setSubtitleMenuOpen(false); }}
+                        className={`block w-full text-left px-4 py-2 text-sm transition-colors cursor-pointer ${
+                          activeSubtitleIndex === i ? 'text-blue-400 bg-white/5' : 'text-white hover:bg-white/10'
+                        }`}
+                      >
+                        {track.language}
+                      </button>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
 
           <button type="button" onClick={onToggleFullScreen} aria-label="Toggle fullscreen" className={accentButtonClass}>
             <Maximize size={24} />

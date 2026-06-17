@@ -1,9 +1,10 @@
 "use client";
 
 import { useRef, useState } from 'react';
+import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
-import { UploadCloud, Trash2, RefreshCw, Film, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, UploadCloud, Trash2, RefreshCw, Film, AlertTriangle } from 'lucide-react';
 import AmbientBackground from '@/components/AmbientBackground';
 import {
   fetchVideos,
@@ -88,6 +89,14 @@ export default function ManagePage() {
       <AmbientBackground />
 
       <div className="relative z-10 max-w-5xl mx-auto px-6 py-10">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 text-sm text-white/60 hover:text-white transition-colors mb-6"
+        >
+          <ArrowLeft size={18} />
+          Back to library
+        </Link>
+
         <h1 className="text-3xl font-display tracking-wide mb-2">Library Management</h1>
         <p className="text-white/40 text-sm mb-8">Upload videos, scan the media folder, and manage your library.</p>
 

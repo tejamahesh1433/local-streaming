@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
@@ -19,7 +20,7 @@ import {
   toggleHidden,
 } from '@/lib/api';
 import { formatTime } from '@/lib/format';
-import { Film, Play, Search, HardDrive, Shuffle } from 'lucide-react';
+import { Film, Play, Search, HardDrive, Shuffle, Settings } from 'lucide-react';
 
 const CATEGORIES = [
   { id: 'all', label: 'All' },
@@ -52,15 +53,17 @@ export default function Home() {
   const [activeVideoId, setActiveVideoId] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
+  const [sort, setSort] = useState('recent');
   const [showSuggestions, setShowSuggestions] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
 
   const { data: videos = [], isLoading, isError } = useQuery({
-    queryKey: ['videos', search, category],
+    queryKey: ['videos', search, category, sort],
     queryFn: () =>
       fetchVideos({
         search: search || undefined,
         category: category === 'all' ? undefined : category,
+        sort,
       }),
   });
 
@@ -124,18 +127,27 @@ export default function Home() {
             </h1>
           </div>
 
-          {storageStats && (
-            <div className="hidden sm:flex items-center gap-4 text-xs text-white/50 px-4 py-2 rounded-full bg-white/5 border border-white/10">
-              <span className="flex items-center gap-1.5">
-                <HardDrive size={14} />
-                {storageStats.video_count} videos
-              </span>
-              <span className="text-white/20">|</span>
-              <span>{formatBytes(storageStats.library_bytes)} used</span>
-              <span className="text-white/20">|</span>
-              <span>{formatBytes(storageStats.disk_free_bytes)} free</span>
-            </div>
-          )}
+          <div className="flex items-center gap-3">
+            {storageStats && (
+              <div className="hidden sm:flex items-center gap-4 text-xs text-white/50 px-4 py-2 rounded-full bg-white/5 border border-white/10">
+                <span className="flex items-center gap-1.5">
+                  <HardDrive size={14} />
+                  {storageStats.video_count} videos
+                </span>
+                <span className="text-white/20">|</span>
+                <span>{formatBytes(storageStats.library_bytes)} used</span>
+                <span className="text-white/20">|</span>
+                <span>{formatBytes(storageStats.disk_free_bytes)} free</span>
+              </div>
+            )}
+            <Link
+              href="/manage"
+              className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-white/10 text-xs text-white/60 hover:text-white hover:bg-white/10 transition-colors"
+            >
+              <Settings size={14} />
+              <span className="hidden sm:inline">Manage</span>
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -230,6 +242,18 @@ export default function Home() {
               </h2>
 
               <div className="flex items-center gap-2 w-full sm:w-auto">
+                <select
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value)}
+                  aria-label="Sort videos"
+                  className="cursor-pointer h-10 px-3 rounded-full bg-white/5 border border-white/10 text-sm text-white/60 focus:outline-none focus:ring-2 focus:ring-blue-400 appearance-none"
+                >
+                  <option value="recent">Recent</option>
+                  <option value="name">Name</option>
+                  <option value="duration">Duration</option>
+                  <option value="size">Size</option>
+                </select>
+
                 <div ref={searchContainerRef} className="relative w-full sm:w-72">
                   <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/30" />
                   <input
@@ -306,6 +330,8 @@ export default function Home() {
                         year={video.year}
                         language={video.language}
                         durationSeconds={video.duration_seconds}
+                        progressSeconds={video.progress_seconds}
+                        isFinished={video.is_finished}
                         isFavorite={video.is_favorite}
                         isWatchLater={video.is_watch_later}
                         isHidden={video.is_hidden}
@@ -360,6 +386,8 @@ export default function Home() {
                         year={video.year}
                         language={video.language}
                         durationSeconds={video.duration_seconds}
+                        progressSeconds={video.progress_seconds}
+                        isFinished={video.is_finished}
                         isFavorite={video.is_favorite}
                         isWatchLater={video.is_watch_later}
                         isHidden={video.is_hidden}

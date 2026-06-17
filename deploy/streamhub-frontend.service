@@ -1,0 +1,35 @@
+# /etc/systemd/system/streamhub-frontend.service
+#
+# Install:
+#   sudo cp deploy/streamhub-frontend.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now streamhub-frontend
+#
+# You must run `npm run build` inside /opt/streamhub/frontend before starting.
+
+[Unit]
+Description=StreamHub Next.js frontend
+After=network.target
+
+[Service]
+Type=simple
+
+User=streamhub
+Group=streamhub
+
+WorkingDirectory=/opt/streamhub/frontend
+
+# PORT tells Next.js which port to bind; keep it matching nginx upstream
+Environment=PORT=3000
+Environment=NODE_ENV=production
+
+ExecStart=/usr/bin/node node_modules/.bin/next start --port 3000
+
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

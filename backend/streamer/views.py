@@ -1,4 +1,5 @@
 import io
+import mimetypes
 import os
 import re
 import shutil
@@ -309,6 +310,39 @@ def trigger_scan(request):
     call_command('scan_media', stdout=out)
     return Response({'output': out.getvalue()})
 
+@api_view(['PATCH'])
+@permission_classes([AllowAny])
+def update_video(request, video_id):
+    video = get_object_or_404(Video, id=video_id)
+    allowed = {'title', 'description', 'year', 'language', 'media_type'}
+    update_fields = []
+    for field in allowed:
+        if field not in request.data:
+            continue
+        value = request.data[field]
+        if field == 'year':
+            if value in (None, '', 'null'):
+                value = None
+            else:
+                try:
+                    value = int(value)
+                except (ValueError, TypeError):
+                    value = None
+        setattr(video, field, value)
+        update_fields.append(field)
+    if update_fields:
+        video.save(update_fields=update_fields)
+    return Response({'status': 'updated'})
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def reset_progress(request, video_id):
+    from django.contrib.auth.models import User
+    user, _ = User.objects.get_or_create(username='local_dev')
+    video = get_object_or_404(Video, id=video_id)
+    WatchProgress.objects.filter(user=user, video=video).delete()
+    return Response({'status': 'reset'})
+
 def stream_video(request, video_id):
     video = get_object_or_404(Video, id=video_id)
     path = os.path.join(settings.LOCAL_MEDIA_DIR, video.file_path)
@@ -316,12 +350,14 @@ def stream_video(request, video_id):
     if not os.path.exists(path):
         return HttpResponseNotFound('Video file not found.')
 
+    is_download = request.GET.get('download', 'false').lower() == 'true'
     range_header = request.META.get('HTTP_RANGE', '').strip()
     range_match = re.match(r'bytes=(\d+)-(\d*)', range_header)
     size = os.path.getsize(path)
-    content_type = 'video/mp4'
+    guessed_type, _ = mimetypes.guess_type(path)
+    content_type = guessed_type or 'video/mp4'
 
-    if range_match:
+    if range_match and not is_download:
         first_byte, last_byte = range_match.groups()
         first_byte = int(first_byte) if first_byte else 0
         last_byte = int(last_byte) if last_byte else size - 1
@@ -358,6 +394,8 @@ def stream_video(request, video_id):
                     
         resp = StreamingHttpResponse(file_iterator(path), content_type=content_type)
         resp['Content-Length'] = str(size)
+        if is_download:
+            resp['Content-Disposition'] = f'attachment; filename="{video.original_filename}"'
 
     resp['Accept-Ranges'] = 'bytes'
     return resp

@@ -1,4 +1,4 @@
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? (typeof window !== 'undefined' ? `http://${window.location.hostname}:8000` : 'http://localhost:8000');
 
 export interface SubtitleTrack {
   id: number;
@@ -194,6 +194,10 @@ export function getStreamUrl(videoId: number, version?: string | number): string
   return `${API_BASE_URL}/api/stream/${videoId}/${query}`;
 }
 
+export function getDownloadUrl(videoId: number): string {
+  return `${API_BASE_URL}/api/stream/${videoId}/?download=true`;
+}
+
 export async function fetchProgress(videoId: number): Promise<WatchProgress> {
   const res = await fetch(`${API_BASE_URL}/api/progress/${videoId}/`);
   if (!res.ok) throw new Error('Failed to load progress');
@@ -211,4 +215,26 @@ export async function postProgress(
   });
   if (!res.ok) throw new Error('Failed to sync progress');
   return res.json();
+}
+
+export async function resetProgress(videoId: number): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/api/progress/${videoId}/reset/`, { method: 'POST' });
+  if (!res.ok) throw new Error('Failed to reset progress');
+}
+
+export interface VideoUpdate {
+  title?: string;
+  description?: string | null;
+  year?: number | null;
+  language?: string;
+  media_type?: string;
+}
+
+export async function updateVideo(videoId: number, data: VideoUpdate): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/api/videos/${videoId}/update/`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw new Error('Failed to update video');
 }

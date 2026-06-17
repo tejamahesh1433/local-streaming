@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Bookmark, Eye, EyeOff, Film, Heart, Play, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Bookmark, Check, Eye, EyeOff, Film, Heart, Pencil, Play, RotateCcw, Trash2, Upload, X, Download } from 'lucide-react';
 import AmbientBackground from '@/components/AmbientBackground';
 import CustomPlayer from '@/components/CustomPlayer';
 import {
@@ -17,6 +17,10 @@ import {
   toggleHidden,
   uploadSubtitle,
   deleteSubtitle,
+  getDownloadUrl,
+  updateVideo,
+  resetProgress,
+  postProgress,
 } from '@/lib/api';
 import { formatTime } from '@/lib/format';
 
@@ -30,6 +34,58 @@ export default function VideoDetailsPage() {
   const [isUploadingSubtitle, setIsUploadingSubtitle] = useState(false);
   const [subtitleError, setSubtitleError] = useState<string | null>(null);
   const subtitleInputRef = useRef<HTMLInputElement>(null);
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [editForm, setEditForm] = useState({ title: '', year: '', language: '', media_type: '', description: '' });
+
+  const enterEdit = () => {
+    if (!video) return;
+    setEditForm({
+      title: video.title,
+      year: video.year ? String(video.year) : '',
+      language: video.language,
+      media_type: video.media_type,
+      description: video.description ?? '',
+    });
+    setIsEditing(true);
+  };
+
+  const handleSave = async () => {
+    if (!video) return;
+    setIsSaving(true);
+    try {
+      await updateVideo(video.id, {
+        title: editForm.title,
+        year: editForm.year ? Number(editForm.year) : null,
+        language: editForm.language,
+        media_type: editForm.media_type,
+        description: editForm.description || null,
+      });
+      queryClient.invalidateQueries({ queryKey: ['video', videoId] });
+      queryClient.invalidateQueries({ queryKey: ['videos'] });
+      setIsEditing(false);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleResetProgress = async () => {
+    if (!video) return;
+    await resetProgress(video.id);
+    queryClient.invalidateQueries({ queryKey: ['video', videoId] });
+    queryClient.invalidateQueries({ queryKey: ['videos'] });
+  };
+
+  const handleMarkWatched = async () => {
+    if (!video) return;
+    await postProgress(video.id, {
+      last_position_seconds: Math.floor(video.duration_seconds),
+      is_finished: true,
+    });
+    queryClient.invalidateQueries({ queryKey: ['video', videoId] });
+    queryClient.invalidateQueries({ queryKey: ['videos'] });
+  };
 
   const { data: video, isLoading, isError } = useQuery({
     queryKey: ['video', videoId],
@@ -156,65 +212,144 @@ export default function VideoDetailsPage() {
 
           <div className="p-6 sm:p-8">
             <div className="flex items-start justify-between gap-4">
-              <h1 className="text-2xl sm:text-4xl font-display tracking-wide">{video.title}</h1>
+              {isEditing ? (
+                <input
+                  type="text"
+                  value={editForm.title}
+                  onChange={(e) => setEditForm((f) => ({ ...f, title: e.target.value }))}
+                  className="flex-1 text-2xl sm:text-3xl font-display tracking-wide bg-white/10 border border-white/20 rounded-xl px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+                />
+              ) : (
+                <h1 className="text-2xl sm:text-4xl font-display tracking-wide">{video.title}</h1>
+              )}
               <div className="flex items-center gap-2 flex-shrink-0">
-                <button
-                  type="button"
-                  onClick={handleToggleWatchLater}
-                  aria-label={video.is_watch_later ? 'Remove from watch later' : 'Add to watch later'}
-                  className="cursor-pointer flex-shrink-0 w-11 h-11 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors"
-                >
-                  <Bookmark
-                    size={20}
-                    className={video.is_watch_later ? 'text-blue-400 fill-blue-400' : 'text-white/60'}
-                  />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleToggleFavorite}
-                  aria-label={video.is_favorite ? 'Remove from favorites' : 'Add to favorites'}
-                  className="cursor-pointer flex-shrink-0 w-11 h-11 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors"
-                >
-                  <Heart
-                    size={20}
-                    className={video.is_favorite ? 'text-rose-500 fill-rose-500' : 'text-white/60'}
-                  />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleToggleHidden}
-                  aria-label={video.is_hidden ? 'Unhide video' : 'Hide video'}
-                  className="cursor-pointer flex-shrink-0 w-11 h-11 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors"
-                >
-                  {video.is_hidden ? (
-                    <Eye size={20} className="text-emerald-400" />
-                  ) : (
-                    <EyeOff size={20} className="text-white/60" />
-                  )}
-                </button>
+                {isEditing ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleSave}
+                      disabled={isSaving}
+                      aria-label="Save changes"
+                      className="cursor-pointer w-11 h-11 rounded-full bg-blue-500 border border-blue-400 flex items-center justify-center hover:bg-blue-600 transition-colors disabled:opacity-50"
+                    >
+                      <Check size={20} className="text-white" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditing(false)}
+                      aria-label="Cancel editing"
+                      className="cursor-pointer w-11 h-11 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors"
+                    >
+                      <X size={20} className="text-white/60" />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={enterEdit}
+                      aria-label="Edit metadata"
+                      className="cursor-pointer flex-shrink-0 w-11 h-11 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors"
+                    >
+                      <Pencil size={18} className="text-white/60" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleToggleWatchLater}
+                      aria-label={video.is_watch_later ? 'Remove from watch later' : 'Add to watch later'}
+                      className="cursor-pointer flex-shrink-0 w-11 h-11 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors"
+                    >
+                      <Bookmark
+                        size={20}
+                        className={video.is_watch_later ? 'text-blue-400 fill-blue-400' : 'text-white/60'}
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleToggleFavorite}
+                      aria-label={video.is_favorite ? 'Remove from favorites' : 'Add to favorites'}
+                      className="cursor-pointer flex-shrink-0 w-11 h-11 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors"
+                    >
+                      <Heart
+                        size={20}
+                        className={video.is_favorite ? 'text-rose-500 fill-rose-500' : 'text-white/60'}
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleToggleHidden}
+                      aria-label={video.is_hidden ? 'Unhide video' : 'Hide video'}
+                      className="cursor-pointer flex-shrink-0 w-11 h-11 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-white/10 transition-colors"
+                    >
+                      {video.is_hidden ? (
+                        <Eye size={20} className="text-emerald-400" />
+                      ) : (
+                        <EyeOff size={20} className="text-white/60" />
+                      )}
+                    </button>
+                  </>
+                )}
               </div>
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-white/60">
-              {video.year && <span>{video.year}</span>}
-              {video.language && <span>{video.language}</span>}
-              {video.quality && (
-                <span className="px-2 py-0.5 rounded-md bg-white/10 border border-white/10 text-xs font-semibold">
-                  {video.quality}
-                </span>
-              )}
-              <span className="capitalize">{video.media_type}</span>
-              {!!video.duration_seconds && <span>{formatDuration(video.duration_seconds)}</span>}
-              {video.width && video.height && (
-                <span>
-                  {video.width}&times;{video.height}
-                </span>
-              )}
-              <span>{formatBytes(video.file_size_bytes)}</span>
-            </div>
+            {isEditing ? (
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <input
+                  type="number"
+                  value={editForm.year}
+                  onChange={(e) => setEditForm((f) => ({ ...f, year: e.target.value }))}
+                  placeholder="Year"
+                  className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-blue-400"
+                />
+                <input
+                  type="text"
+                  value={editForm.language}
+                  onChange={(e) => setEditForm((f) => ({ ...f, language: e.target.value }))}
+                  placeholder="Language (e.g. English)"
+                  className="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-blue-400"
+                />
+                <select
+                  value={editForm.media_type}
+                  onChange={(e) => setEditForm((f) => ({ ...f, media_type: e.target.value }))}
+                  className="cursor-pointer px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+                >
+                  <option value="movie">Movie</option>
+                  <option value="series">Series</option>
+                  <option value="short">Short</option>
+                  <option value="other">Other</option>
+                </select>
+                <textarea
+                  value={editForm.description}
+                  onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
+                  placeholder="Description (optional)"
+                  rows={2}
+                  className="sm:col-span-3 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none"
+                />
+              </div>
+            ) : (
+              <>
+                <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-white/60">
+                  {video.year && <span>{video.year}</span>}
+                  {video.language && <span>{video.language}</span>}
+                  {video.quality && (
+                    <span className="px-2 py-0.5 rounded-md bg-white/10 border border-white/10 text-xs font-semibold">
+                      {video.quality}
+                    </span>
+                  )}
+                  <span className="capitalize">{video.media_type}</span>
+                  {!!video.duration_seconds && <span>{formatDuration(video.duration_seconds)}</span>}
+                  {video.width && video.height && (
+                    <span>
+                      {video.width}&times;{video.height}
+                    </span>
+                  )}
+                  <span>{formatBytes(video.file_size_bytes)}</span>
+                </div>
 
-            {video.description && (
-              <p className="mt-4 text-white/70 leading-relaxed">{video.description}</p>
+                {video.description && (
+                  <p className="mt-4 text-white/70 leading-relaxed">{video.description}</p>
+                )}
+              </>
             )}
 
             <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
@@ -230,10 +365,37 @@ export default function VideoDetailsPage() {
               </div>
             </div>
 
-            {hasProgress && (
-              <p className="mt-4 text-sm text-white/50">
-                Resume from {formatTime(video.progress_seconds)}
-              </p>
+            {(video.progress_seconds > 0 || video.is_finished) && (
+              <div className="mt-4 flex items-center gap-3 flex-wrap">
+                {hasProgress && (
+                  <p className="text-sm text-white/50">
+                    Resume from {formatTime(video.progress_seconds)}
+                  </p>
+                )}
+                {video.is_finished && (
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-white/10 border border-white/10 text-white/50">
+                    Watched
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={handleResetProgress}
+                  className="cursor-pointer flex items-center gap-1.5 text-xs text-white/40 hover:text-white/70 transition-colors"
+                >
+                  <RotateCcw size={13} />
+                  Reset progress
+                </button>
+              </div>
+            )}
+            {!video.is_finished && (
+              <button
+                type="button"
+                onClick={handleMarkWatched}
+                className="cursor-pointer mt-3 flex items-center gap-1.5 text-xs text-white/40 hover:text-emerald-400 transition-colors"
+              >
+                <Check size={13} />
+                Mark as watched
+              </button>
             )}
 
             <div className="mt-6 rounded-xl bg-white/5 border border-white/10 p-4">
@@ -290,14 +452,25 @@ export default function VideoDetailsPage() {
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setIsPlaying(true)}
-              className="mt-6 flex items-center gap-3 px-8 py-4 bg-white text-black rounded-full font-bold text-lg hover:bg-orange-400 hover:text-white hover:scale-105 transition-all shadow-[0_0_30px_rgba(255,255,255,0.25)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-            >
-              <Play fill="currentColor" size={24} />
-              {hasProgress ? 'Resume' : 'Play Now'}
-            </button>
+            <div className="mt-6 flex items-center gap-4">
+              <button
+                type="button"
+                onClick={() => setIsPlaying(true)}
+                className="flex items-center gap-3 px-8 py-4 bg-white text-black rounded-full font-bold text-lg hover:bg-orange-400 hover:text-white hover:scale-105 transition-all shadow-[0_0_30px_rgba(255,255,255,0.25)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              >
+                <Play fill="currentColor" size={24} />
+                {hasProgress ? 'Resume' : 'Play Now'}
+              </button>
+
+              <a
+                href={getDownloadUrl(video.id)}
+                download={video.original_filename}
+                className="flex items-center gap-3 px-8 py-4 bg-white/10 text-white rounded-full font-bold text-lg hover:bg-white/20 transition-all border border-white/10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+              >
+                <Download size={24} />
+                Download
+              </a>
+            </div>
           </div>
         </motion.div>
       </div>

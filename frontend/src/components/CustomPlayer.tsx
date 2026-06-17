@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Play, Pause, RotateCcw, RotateCw } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { getStreamUrl, getMediaUrl, type SubtitleTrack } from '@/lib/api';
@@ -25,6 +25,7 @@ export default function CustomPlayer({ videoId, title, version, subtitles, onClo
   const [initialVersion] = useState(version);
   const [feedback, setFeedback] = useState<{ icon: 'play' | 'pause'; key: number } | null>(null);
   const [seekFeedback, setSeekFeedback] = useState<{ side: 'left' | 'right'; key: number } | null>(null);
+  const [activeSubtitleIndex, setActiveSubtitleIndex] = useState<number | null>(null);
   const lastTapRef = useRef(0);
   const tapTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -55,6 +56,26 @@ export default function CustomPlayer({ videoId, title, version, subtitles, onClo
   } = usePlayerControls(videoRef);
 
   const { markFinished } = useWatchProgress(videoId, videoRef, isPlaying);
+
+  // Apply the selected subtitle track mode whenever activeSubtitleIndex changes.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const apply = () => {
+      for (let i = 0; i < video.textTracks.length; i++) {
+        video.textTracks[i].mode = i === activeSubtitleIndex ? 'showing' : 'hidden';
+      }
+    };
+    apply();
+    video.addEventListener('loadedmetadata', apply, { once: true });
+    return () => video.removeEventListener('loadedmetadata', apply);
+  // videoRef is stable; subtitles triggers re-run when tracks change
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSubtitleIndex, subtitles]);
+
+  const handleSubtitleChange = useCallback((index: number | null) => {
+    setActiveSubtitleIndex(index);
+  }, []);
 
   const flashFeedback = (icon: 'play' | 'pause') => {
     setFeedback({ icon, key: Date.now() });
@@ -163,14 +184,13 @@ export default function CustomPlayer({ videoId, title, version, subtitles, onClo
           onClose();
         }}
       >
-        {subtitles?.map((subtitle, index) => (
+        {subtitles?.map((subtitle) => (
           <track
             key={subtitle.id}
             kind="subtitles"
             src={getMediaUrl(subtitle.url)}
             srcLang={subtitle.language.slice(0, 2).toLowerCase()}
             label={subtitle.language}
-            default={index === 0}
           />
         ))}
       </video>
@@ -257,6 +277,8 @@ export default function CustomPlayer({ videoId, title, version, subtitles, onClo
         isMuted={isMuted}
         visible={showControls}
         playbackRate={playbackRate}
+        subtitles={subtitles}
+        activeSubtitleIndex={activeSubtitleIndex}
         onTogglePlay={togglePlay}
         onScrubStart={handleScrubStart}
         onScrubChange={handleScrubChange}
@@ -266,6 +288,7 @@ export default function CustomPlayer({ videoId, title, version, subtitles, onClo
         onToggleFullScreen={toggleFullScreen}
         onSkip={skip}
         onPlaybackRateChange={setPlaybackRate}
+        onSubtitleChange={handleSubtitleChange}
       />
     </div>
   );

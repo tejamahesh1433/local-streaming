@@ -18,6 +18,16 @@ const righteous = Righteous({
 export const metadata: Metadata = {
   title: "StreamHub",
   description: "Your local media library",
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "StreamHub",
+  },
+};
+
+export const viewport = {
+  themeColor: "#0f172a",
 };
 
 export default function RootLayout({

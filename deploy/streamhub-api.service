@@ -1,0 +1,43 @@
+# /etc/systemd/system/streamhub-api.service
+#
+# Install:
+#   sudo cp deploy/streamhub-api.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now streamhub-api
+
+[Unit]
+Description=StreamHub Django API (gunicorn)
+After=network.target
+
+[Service]
+Type=notify
+
+# Run as a dedicated user (create with: sudo useradd -r -s /bin/false streamhub)
+User=streamhub
+Group=streamhub
+
+WorkingDirectory=/opt/streamhub/backend
+
+# Load environment variables from .env file (copy from .env.example and fill in)
+EnvironmentFile=/opt/streamhub/backend/.env
+
+ExecStart=/opt/streamhub/backend/env/bin/gunicorn \
+    --config /opt/streamhub/backend/gunicorn.conf.py \
+    core.wsgi:application
+
+ExecReload=/bin/kill -s HUP $MAINPID
+
+# Gracefully drain current requests on stop
+KillMode=mixed
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+Restart=on-failure
+RestartSec=5
+
+# Hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

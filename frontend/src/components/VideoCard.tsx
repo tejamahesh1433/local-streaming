@@ -13,6 +13,8 @@ interface VideoCardProps {
   year?: number | null;
   language?: string;
   durationSeconds?: number;
+  progressSeconds?: number;
+  isFinished?: boolean;
   isFavorite?: boolean;
   isWatchLater?: boolean;
   isHidden?: boolean;
@@ -38,6 +40,8 @@ export default function VideoCard({
   year,
   language,
   durationSeconds,
+  progressSeconds,
+  isFinished,
   isFavorite,
   isWatchLater,
   isHidden,
@@ -84,7 +88,7 @@ export default function VideoCard({
         </div>
       )}
 
-      <div className="absolute top-3 left-3 z-20 flex items-center gap-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-300">
+      <div className="absolute top-3 left-3 z-30 flex items-center gap-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-300">
         <Link
           href={`/video/${id}`}
           onClick={(e) => e.stopPropagation()}
@@ -137,11 +141,20 @@ export default function VideoCard({
         )}
       </div>
 
-      <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-20">
+      <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-20 pointer-events-none">
         <div className="w-16 h-16 rounded-full bg-orange-500/90 backdrop-blur-md flex items-center justify-center border border-white/30 text-white shadow-2xl shadow-orange-500/40 scale-90 group-hover:scale-100 transition-transform duration-300">
           <Play fill="currentColor" size={24} className="ml-1" />
         </div>
       </div>
+
+      {progressSeconds && progressSeconds > 0 && durationSeconds && durationSeconds > 0 && (
+        <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/10 z-30">
+          <div
+            className={`h-full rounded-sm ${isFinished ? 'bg-white/40' : 'bg-orange-400'}`}
+            style={{ width: `${Math.min(100, (progressSeconds / durationSeconds) * 100)}%` }}
+          />
+        </div>
+      )}
 
       <div className="absolute bottom-0 left-0 right-0 p-4 z-20">
         <h3 className="text-white font-semibold text-base sm:text-lg leading-snug drop-shadow-md line-clamp-2">

@@ -1,0 +1,29 @@
+# ~/.cloudflared/config.yml  on the Ubuntu server
+#
+# Setup steps:
+#   1. Install:    curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb -o cloudflared.deb
+#                  sudo dpkg -i cloudflared.deb
+#   2. Login:      cloudflared tunnel login
+#   3. Create:     cloudflared tunnel create streamhub
+#   4. Copy this file to ~/.cloudflared/config.yml, fill in tunnel ID & domain
+#   5. DNS:        cloudflared tunnel route dns streamhub stream.yourdomain.com
+#   6. Install as service:  sudo cloudflared service install
+#                           sudo systemctl enable --now cloudflared
+
+tunnel: <YOUR-TUNNEL-ID>
+credentials-file: /home/<YOUR-USER>/.cloudflared/<YOUR-TUNNEL-ID>.json
+
+ingress:
+  # Replace with your actual subdomain
+  - hostname: stream.yourdomain.com
+    service: http://localhost:80
+    originRequest:
+      # Disable chunked encoding so nginx receives clean requests
+      disableChunkedEncoding: true
+      # Allow large video uploads to pass through without timeout
+      connectTimeout: 30s
+      tcpKeepAlive: 30s
+      noTLSVerify: false
+
+  # Catch-all required by cloudflared
+  - service: http_status:404
