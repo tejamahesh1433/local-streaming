@@ -18,6 +18,7 @@ interface VideoCardProps {
   isFavorite?: boolean;
   isWatchLater?: boolean;
   isHidden?: boolean;
+  isBrowserReady?: boolean;
   onClick: (id: number) => void;
   onToggleFavorite?: (id: number) => void;
   onToggleWatchLater?: (id: number) => void;
@@ -45,6 +46,7 @@ export default function VideoCard({
   isFavorite,
   isWatchLater,
   isHidden,
+  isBrowserReady = true,
   onClick,
   onToggleFavorite,
   onToggleWatchLater,
@@ -82,11 +84,18 @@ export default function VideoCard({
       <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-transparent" />
       <div className="absolute inset-0 ring-1 ring-inset ring-white/5 rounded-2xl pointer-events-none" />
 
-      {quality && (
-        <div className="absolute top-3 right-3 z-20 px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-md border border-white/10 text-[11px] font-semibold tracking-wide text-white/90">
-          {quality}
-        </div>
-      )}
+      <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5">
+        {!isBrowserReady && (
+          <div className="px-2 py-0.5 rounded-md bg-amber-500/80 backdrop-blur-md border border-amber-400/30 text-[11px] font-semibold tracking-wide text-white">
+            Converting
+          </div>
+        )}
+        {quality && (
+          <div className="px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-md border border-white/10 text-[11px] font-semibold tracking-wide text-white/90">
+            {quality}
+          </div>
+        )}
+      </div>
 
       <div className="absolute top-3 left-3 z-30 flex items-center gap-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-300">
         <Link

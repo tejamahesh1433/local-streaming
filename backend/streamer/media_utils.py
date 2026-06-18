@@ -183,8 +183,8 @@ def ensure_browser_ready_copy(path: str) -> str:
 
     tmp_path = f'{output_path}.tmp'
     can_remux = details.get('video_codec') == 'h264' and details.get('audio_codec') == 'aac'
-    enable_transcode = os.environ.get('STREAMHUB_ENABLE_TRANSCODE', '').lower() in ('1', 'true', 'yes')
-    if not can_remux and not enable_transcode:
+    disable_transcode = os.environ.get('STREAMHUB_DISABLE_TRANSCODE', '').lower() in ('1', 'true', 'yes')
+    if not can_remux and disable_transcode:
         return path
 
     if can_remux:

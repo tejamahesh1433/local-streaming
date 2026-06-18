@@ -335,6 +335,7 @@ export default function Home() {
                         isFavorite={video.is_favorite}
                         isWatchLater={video.is_watch_later}
                         isHidden={video.is_hidden}
+                        isBrowserReady={video.is_browser_ready}
                         onClick={(id) => setActiveVideoId(id)}
                         onToggleFavorite={handleToggleFavorite}
                         onToggleWatchLater={handleToggleWatchLater}
@@ -391,6 +392,7 @@ export default function Home() {
                         isFavorite={video.is_favorite}
                         isWatchLater={video.is_watch_later}
                         isHidden={video.is_hidden}
+                        isBrowserReady={video.is_browser_ready}
                         onClick={(id) => setActiveVideoId(id)}
                         onToggleFavorite={handleToggleFavorite}
                         onToggleWatchLater={handleToggleWatchLater}

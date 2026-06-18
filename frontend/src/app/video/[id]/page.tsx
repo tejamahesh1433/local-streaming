@@ -452,6 +452,18 @@ export default function VideoDetailsPage() {
               )}
             </div>
 
+            {!video.is_browser_ready && (
+              <div className="mt-6 rounded-xl bg-amber-500/10 border border-amber-500/20 p-4 flex items-start gap-3">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-amber-400 flex-shrink-0 mt-0.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                <div>
+                  <p className="text-amber-300 text-sm font-medium">Format not supported by browsers</p>
+                  <p className="text-amber-300/60 text-xs mt-1">
+                    This video uses a codec or container that browsers can&apos;t play natively. Run a library scan to convert it to a browser-compatible format. You can still download and play it locally.
+                  </p>
+                </div>
+              </div>
+            )}
+
             <div className="mt-6 flex items-center gap-4">
               <button
                 type="button"

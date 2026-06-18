@@ -15,9 +15,11 @@ from rest_framework.response import Response
 from django.shortcuts import get_object_or_404
 from .media_utils import (
     VIDEO_EXTENSIONS,
+    browser_ready_path,
     detect_media_type,
     ensure_browser_ready_copy,
     generate_thumbnail,
+    needs_browser_ready_copy,
     parse_title,
     probe_video,
     quality_label,
@@ -33,6 +35,14 @@ SORT_FIELDS = {
     'size': '-file_size_bytes',
     'duration': '-duration_seconds',
 }
+
+
+def _check_browser_ready(video):
+    full_path = os.path.join(settings.LOCAL_MEDIA_DIR, video.file_path)
+    if not needs_browser_ready_copy(full_path):
+        return True
+    bp = browser_ready_path(full_path)
+    return os.path.exists(bp) and os.path.getsize(bp) > 0
 
 
 def _serialize_video(video, progress_map, favorite_ids, watch_later_ids=frozenset()):
@@ -56,6 +66,7 @@ def _serialize_video(video, progress_map, favorite_ids, watch_later_ids=frozense
         'is_favorite': video.id in favorite_ids,
         'is_watch_later': video.id in watch_later_ids,
         'is_hidden': video.is_hidden,
+        'is_browser_ready': _check_browser_ready(video),
         'subtitles': [
             {
                 'id': subtitle.id,
@@ -476,16 +487,25 @@ def reset_progress(request, video_id):
 def stream_video(request, video_id):
     video = get_object_or_404(Video, id=video_id)
     path = os.path.join(settings.LOCAL_MEDIA_DIR, video.file_path)
-    
+
     if not os.path.exists(path):
         return HttpResponseNotFound('Video file not found.')
+
+    browser_path = browser_ready_path(path)
+    if path != browser_path and os.path.exists(browser_path) and os.path.getsize(browser_path) > 0:
+        path = browser_path
 
     is_download = request.GET.get('download', 'false').lower() == 'true'
     range_header = request.META.get('HTTP_RANGE', '').strip()
     range_match = re.match(r'bytes=(\d+)-(\d*)', range_header)
     size = os.path.getsize(path)
-    guessed_type, _ = mimetypes.guess_type(path)
-    content_type = guessed_type or 'video/mp4'
+    if path.endswith('.mp4') or path.endswith('.m4v'):
+        content_type = 'video/mp4'
+    elif path.endswith('.webm'):
+        content_type = 'video/webm'
+    else:
+        guessed_type, _ = mimetypes.guess_type(path)
+        content_type = guessed_type or 'video/mp4'
 
     if range_match and not is_download:
         first_byte, last_byte = range_match.groups()

@@ -25,6 +25,7 @@ export interface Video {
   is_favorite: boolean;
   is_watch_later: boolean;
   is_hidden: boolean;
+  is_browser_ready: boolean;
   subtitles: SubtitleTrack[];
   progress_seconds: number;
   is_finished: boolean;

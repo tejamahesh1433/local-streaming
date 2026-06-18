@@ -26,6 +26,7 @@ export default function CustomPlayer({ videoId, title, version, subtitles, onClo
   const [feedback, setFeedback] = useState<{ icon: 'play' | 'pause'; key: number } | null>(null);
   const [seekFeedback, setSeekFeedback] = useState<{ side: 'left' | 'right'; key: number } | null>(null);
   const [activeSubtitleIndex, setActiveSubtitleIndex] = useState<number | null>(null);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
   const lastTapRef = useRef(0);
   const tapTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -191,6 +192,11 @@ export default function CustomPlayer({ videoId, title, version, subtitles, onClo
         onLoadedMetadata={handleLoadedMetadata}
         onProgress={handleProgressEvent}
         onClick={handleVideoClick}
+        onError={() => {
+          setPlaybackError(
+            'This video format is not supported by your browser. Try re-scanning your library to convert it.'
+          );
+        }}
         onEnded={() => {
           markFinished(videoRef.current?.duration ?? 0);
           onClose();
@@ -206,6 +212,24 @@ export default function CustomPlayer({ videoId, title, version, subtitles, onClo
           />
         ))}
       </video>
+
+      {/* Playback error overlay */}
+      {playbackError && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/80 z-10">
+          <div className="text-center max-w-md px-6">
+            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mx-auto mb-4 text-red-400"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <p className="text-white text-lg font-medium mb-2">Cannot Play Video</p>
+            <p className="text-white/70 text-sm mb-6">{playbackError}</p>
+            <button
+              type="button"
+              className="px-6 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg transition-colors"
+              onClick={onClose}
+            >
+              Go Back
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Center play/pause feedback */}
       <AnimatePresence>
