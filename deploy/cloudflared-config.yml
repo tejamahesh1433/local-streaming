@@ -16,7 +16,7 @@ credentials-file: /home/<YOUR-USER>/.cloudflared/<YOUR-TUNNEL-ID>.json
 ingress:
   # Replace with your actual subdomain
   - hostname: stream.yourdomain.com
-    service: http://localhost:80
+    service: http://localhost:8090
     originRequest:
       # Disable chunked encoding so nginx receives clean requests
       disableChunkedEncoding: true

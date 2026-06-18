@@ -10,6 +10,7 @@ import {
   fetchVideos,
   fetchStorageStats,
   uploadVideo,
+  type UploadProgress,
   deleteVideo,
   triggerScan,
   getThumbnailUrl,
@@ -22,6 +23,7 @@ export default function ManagePage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState<string[]>([]);
+  const [uploadProgress, setUploadProgress] = useState<Record<string, UploadProgress>>({});
   const [warnings, setWarnings] = useState<string[]>([]);
   const [scanOutput, setScanOutput] = useState<string | null>(null);
   const [isScanning, setIsScanning] = useState(false);
@@ -48,7 +50,20 @@ export default function ManagePage() {
 
     for (const file of Array.from(files)) {
       try {
-        const result = await uploadVideo(file);
+        setUploadProgress((prev) => ({
+          ...prev,
+          [file.name]: {
+            percent: 0,
+            chunksUploaded: 0,
+            totalChunks: Math.max(1, Math.ceil(file.size / (25 * 1024 * 1024))),
+            bytesUploaded: 0,
+            totalBytes: file.size,
+            status: 'uploading',
+          },
+        }));
+        const result = await uploadVideo(file, (progress) => {
+          setUploadProgress((prev) => ({ ...prev, [file.name]: progress }));
+        });
         if (result.duplicates.length > 0) {
           setWarnings((prev) => [
             ...prev,
@@ -59,6 +74,11 @@ export default function ManagePage() {
         setWarnings((prev) => [...prev, `Failed to upload "${file.name}": ${(err as Error).message}`]);
       } finally {
         setUploading((prev) => prev.filter((n) => n !== file.name));
+        setUploadProgress((prev) => {
+          const next = { ...prev };
+          delete next[file.name];
+          return next;
+        });
       }
     }
     refreshAll();
@@ -159,10 +179,7 @@ export default function ManagePage() {
         {uploading.length > 0 && (
           <div className="mt-4 space-y-2">
             {uploading.map((name) => (
-              <div key={name} className="flex items-center gap-2 text-sm text-white/60">
-                <RefreshCw size={14} className="animate-spin" />
-                Uploading {name}...
-              </div>
+              <UploadProgressRow key={name} name={name} progress={uploadProgress[name]} />
             ))}
           </div>
         )}
@@ -253,5 +270,44 @@ export default function ManagePage() {
         )}
       </div>
     </main>
+  );
+}
+
+function UploadProgressRow({ name, progress }: { name: string; progress?: UploadProgress }) {
+  const percent = progress?.percent ?? 0;
+  const chunksUploaded = progress?.chunksUploaded ?? 0;
+  const totalChunks = progress?.totalChunks ?? 1;
+  const bytesUploaded = progress?.bytesUploaded ?? 0;
+  const totalBytes = progress?.totalBytes ?? 0;
+  const status = progress?.status ?? 'uploading';
+  const statusLabel =
+    status === 'processing'
+      ? 'Assembling video on server'
+      : status === 'complete'
+        ? 'Upload complete'
+        : `Pushing chunk ${Math.min(chunksUploaded + 1, totalChunks)} of ${totalChunks}`;
+
+  return (
+    <div className="space-y-3 rounded-xl bg-white/5 border border-white/10 p-4">
+      <div className="flex items-center gap-2 text-sm text-white/70">
+        <RefreshCw size={14} className={status === 'complete' ? '' : 'animate-spin'} />
+        <span className="truncate font-medium text-white/80">{name}</span>
+        <span className="ml-auto tabular-nums text-white">{percent}%</span>
+      </div>
+
+      <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+        <div className="h-full rounded-full bg-blue-500 transition-all duration-300" style={{ width: `${percent}%` }} />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-white/45">
+        <span>{statusLabel}</span>
+        <span className="sm:text-center">
+          {chunksUploaded}/{totalChunks} chunks received
+        </span>
+        <span className="sm:text-right">
+          {formatBytes(bytesUploaded)} / {formatBytes(totalBytes)}
+        </span>
+      </div>
+    </div>
   );
 }

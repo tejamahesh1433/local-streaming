@@ -1,4 +1,4 @@
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? (typeof window !== 'undefined' ? `http://${window.location.hostname}:8000` : 'http://localhost:8000');
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
 
 export interface SubtitleTrack {
   id: number;
@@ -114,7 +114,79 @@ export interface UploadResult {
   duplicates: { id: number; title: string; file_path: string }[];
 }
 
-export async function uploadVideo(file: File): Promise<UploadResult> {
+const UPLOAD_CHUNK_SIZE = 25 * 1024 * 1024;
+
+export interface UploadProgress {
+  percent: number;
+  chunksUploaded: number;
+  totalChunks: number;
+  bytesUploaded: number;
+  totalBytes: number;
+  status: 'uploading' | 'processing' | 'complete';
+}
+
+export async function uploadVideo(file: File, onProgress?: (progress: UploadProgress) => void): Promise<UploadResult> {
+  const totalChunks = Math.max(1, Math.ceil(file.size / UPLOAD_CHUNK_SIZE));
+  const uploadId = `${Date.now()}-${crypto.randomUUID?.() ?? Math.random().toString(36).slice(2)}`;
+
+  if (totalChunks > 1) {
+    let finalResult: UploadResult | null = null;
+
+    for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex += 1) {
+      const start = chunkIndex * UPLOAD_CHUNK_SIZE;
+      const end = Math.min(file.size, start + UPLOAD_CHUNK_SIZE);
+      const formData = new FormData();
+      formData.append('file', file.slice(start, end), file.name);
+      formData.append('filename', file.name);
+      formData.append('upload_id', uploadId);
+      formData.append('chunk_index', String(chunkIndex));
+      formData.append('chunk_start', String(start));
+      formData.append('total_chunks', String(totalChunks));
+
+      onProgress?.({
+        percent: Math.round((start / file.size) * 100),
+        chunksUploaded: chunkIndex,
+        totalChunks,
+        bytesUploaded: start,
+        totalBytes: file.size,
+        status: 'uploading',
+      });
+
+      const res = await fetch(`${API_BASE_URL}/api/upload/chunk/`, {
+        method: 'POST',
+        body: formData,
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error ?? 'Failed to upload video chunk');
+      }
+
+      const body = await res.json();
+      const chunksUploaded = chunkIndex + 1;
+      const bytesUploaded = Math.min(file.size, end);
+      onProgress?.({
+        percent: Math.round((bytesUploaded / file.size) * 100),
+        chunksUploaded,
+        totalChunks,
+        bytesUploaded,
+        totalBytes: file.size,
+        status: body.complete ? 'processing' : 'uploading',
+      });
+      if (body.complete) finalResult = body;
+    }
+
+    if (!finalResult) throw new Error('Upload did not complete');
+    onProgress?.({
+      percent: 100,
+      chunksUploaded: totalChunks,
+      totalChunks,
+      bytesUploaded: file.size,
+      totalBytes: file.size,
+      status: 'complete',
+    });
+    return finalResult;
+  }
+
   const formData = new FormData();
   formData.append('file', file);
   const res = await fetch(`${API_BASE_URL}/api/upload/`, {
@@ -125,6 +197,14 @@ export async function uploadVideo(file: File): Promise<UploadResult> {
     const body = await res.json().catch(() => null);
     throw new Error(body?.error ?? 'Failed to upload video');
   }
+  onProgress?.({
+    percent: 100,
+    chunksUploaded: 1,
+    totalChunks: 1,
+    bytesUploaded: file.size,
+    totalBytes: file.size,
+    status: 'complete',
+  });
   return res.json();
 }
 

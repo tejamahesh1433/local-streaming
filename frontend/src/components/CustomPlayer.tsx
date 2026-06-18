@@ -139,6 +139,7 @@ export default function CustomPlayer({ videoId, title, version, subtitles, onClo
     const rect = e.currentTarget.getBoundingClientRect();
     const ratio = (e.clientX - rect.left) / rect.width;
     const now = Date.now();
+    const video = videoRef.current;
 
     if (now - lastTapRef.current < 300) {
       if (tapTimeoutRef.current) clearTimeout(tapTimeoutRef.current);
@@ -158,6 +159,15 @@ export default function CustomPlayer({ videoId, title, version, subtitles, onClo
     }
 
     lastTapRef.current = now;
+    if (video?.paused) {
+      togglePlay();
+      flashFeedback('play');
+      tapTimeoutRef.current = setTimeout(() => {
+        lastTapRef.current = 0;
+      }, 280);
+      return;
+    }
+
     tapTimeoutRef.current = setTimeout(() => {
       togglePlay();
       flashFeedback(videoRef.current?.paused ? 'play' : 'pause');
@@ -175,6 +185,8 @@ export default function CustomPlayer({ videoId, title, version, subtitles, onClo
         ref={videoRef}
         src={getStreamUrl(videoId, initialVersion)}
         className="w-full h-full object-contain"
+        preload="metadata"
+        playsInline
         onTimeUpdate={handleTimeUpdate}
         onLoadedMetadata={handleLoadedMetadata}
         onProgress={handleProgressEvent}

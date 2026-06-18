@@ -9,6 +9,7 @@ from .views import (
     toggle_watch_later,
     toggle_hidden,
     upload_video,
+    upload_video_chunk,
     delete_video,
     trigger_scan,
     upload_subtitle,
@@ -32,5 +33,6 @@ urlpatterns = [
     path('watchlist/<int:video_id>/', toggle_watch_later, name='toggle_watch_later'),
     path('hidden/<int:video_id>/', toggle_hidden, name='toggle_hidden'),
     path('upload/', upload_video, name='upload_video'),
+    path('upload/chunk/', upload_video_chunk, name='upload_video_chunk'),
     path('scan/', trigger_scan, name='trigger_scan'),
 ]

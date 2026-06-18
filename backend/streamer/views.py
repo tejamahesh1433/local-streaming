@@ -3,8 +3,10 @@ import mimetypes
 import os
 import re
 import shutil
+import threading
 import uuid
 from django.conf import settings
+from django.db import close_old_connections
 from django.core.management import call_command
 from django.http import StreamingHttpResponse, HttpResponseNotFound
 from rest_framework.decorators import api_view, permission_classes
@@ -14,6 +16,7 @@ from django.shortcuts import get_object_or_404
 from .media_utils import (
     VIDEO_EXTENSIONS,
     detect_media_type,
+    ensure_browser_ready_copy,
     generate_thumbnail,
     parse_title,
     probe_video,
@@ -223,21 +226,11 @@ def storage_stats(request):
         'video_count': video_count,
     })
 
-@api_view(['POST'])
-@permission_classes([AllowAny])
-def upload_video(request):
-    uploaded_file = request.FILES.get('file')
-    if not uploaded_file:
-        return Response({'error': 'No file provided.'}, status=400)
 
-    ext = os.path.splitext(uploaded_file.name)[1].lower()
-    if ext not in VIDEO_EXTENSIONS:
-        return Response({'error': f'Unsupported file type: {ext}'}, status=400)
-
+def _unique_destination(filename):
     media_dir = settings.LOCAL_MEDIA_DIR
     os.makedirs(media_dir, exist_ok=True)
 
-    filename = uploaded_file.name
     base, extension = os.path.splitext(filename)
     destination = os.path.join(media_dir, filename)
     counter = 1
@@ -246,11 +239,17 @@ def upload_video(request):
         destination = os.path.join(media_dir, filename)
         counter += 1
 
-    with open(destination, 'wb') as out_file:
-        for chunk in uploaded_file.chunks():
-            out_file.write(chunk)
+    return filename, destination
 
+
+def _create_video_record(filename, destination, prepare_browser=True):
+    if prepare_browser:
+        destination = ensure_browser_ready_copy(destination)
+        filename = os.path.basename(destination)
+    filename = os.path.basename(destination)
     name_without_ext = os.path.splitext(filename)[0]
+    if name_without_ext.endswith('.browser'):
+        name_without_ext = name_without_ext[:-8]
     parsed = parse_title(name_without_ext)
     probe = probe_video(destination)
     file_size = os.path.getsize(destination)
@@ -282,7 +281,138 @@ def upload_video(request):
         video.thumbnail_url = f'{settings.MEDIA_URL}thumbnails/{video.id}.jpg'
         video.save(update_fields=['thumbnail_url'])
 
+    return video, duplicates
+
+
+def _prepare_browser_copy_in_background(video_id, source_path):
+    def worker():
+        close_old_connections()
+        try:
+            ready_path = ensure_browser_ready_copy(source_path)
+            if ready_path == source_path:
+                return
+
+            video = Video.objects.get(id=video_id)
+            filename = os.path.basename(ready_path)
+            name_without_ext = os.path.splitext(filename)[0]
+            if name_without_ext.endswith('.browser'):
+                name_without_ext = name_without_ext[:-8]
+            parsed = parse_title(name_without_ext)
+            probe = probe_video(ready_path)
+
+            video.title = parsed['title'] or name_without_ext
+            video.original_filename = filename
+            video.file_path = os.path.relpath(ready_path, settings.LOCAL_MEDIA_DIR)
+            video.file_size_bytes = os.path.getsize(ready_path)
+            video.duration_seconds = probe['duration']
+            video.width = probe['width']
+            video.height = probe['height']
+            video.quality = quality_label(probe['width'], probe['height'])
+            video.year = parsed['year']
+            video.language = parsed['language'] or ''
+            video.media_type = detect_media_type(name_without_ext)
+
+            thumbnail_dir = os.path.join(settings.MEDIA_ROOT, 'thumbnails')
+            os.makedirs(thumbnail_dir, exist_ok=True)
+            thumbnail_path = os.path.join(thumbnail_dir, f'{video.id}.jpg')
+            if generate_thumbnail(ready_path, thumbnail_path, probe['duration']):
+                video.thumbnail_url = f'{settings.MEDIA_URL}thumbnails/{video.id}.jpg'
+
+            video.save()
+        finally:
+            close_old_connections()
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def upload_video(request):
+    uploaded_file = request.FILES.get('file')
+    if not uploaded_file:
+        return Response({'error': 'No file provided.'}, status=400)
+
+    ext = os.path.splitext(uploaded_file.name)[1].lower()
+    if ext not in VIDEO_EXTENSIONS:
+        return Response({'error': f'Unsupported file type: {ext}'}, status=400)
+
+    filename, destination = _unique_destination(uploaded_file.name)
+
+    with open(destination, 'wb') as out_file:
+        for chunk in uploaded_file.chunks():
+            out_file.write(chunk)
+
+    video, duplicates = _create_video_record(filename, destination, prepare_browser=False)
+    _prepare_browser_copy_in_background(video.id, destination)
+
     return Response({
+        'video': _serialize_video(video, {}, set()),
+        'duplicates': duplicates,
+    }, status=201)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def upload_video_chunk(request):
+    uploaded_file = request.FILES.get('file')
+    if not uploaded_file:
+        return Response({'error': 'No chunk provided.'}, status=400)
+
+    original_name = request.data.get('filename', '').strip()
+    upload_id = request.data.get('upload_id', '').strip()
+    try:
+        chunk_index = int(request.data.get('chunk_index', -1))
+        total_chunks = int(request.data.get('total_chunks', 0))
+        chunk_start = int(request.data.get('chunk_start', 0))
+    except (TypeError, ValueError):
+        return Response({'error': 'Invalid chunk metadata.'}, status=400)
+
+    if not original_name or not upload_id or chunk_index < 0 or total_chunks <= 0 or chunk_start < 0:
+        return Response({'error': 'Missing chunk metadata.'}, status=400)
+
+    ext = os.path.splitext(original_name)[1].lower()
+    if ext not in VIDEO_EXTENSIONS:
+        return Response({'error': f'Unsupported file type: {ext}'}, status=400)
+
+    safe_upload_id = re.sub(r'[^a-zA-Z0-9_-]', '', upload_id)
+    if not safe_upload_id:
+        return Response({'error': 'Invalid upload id.'}, status=400)
+
+    chunks_dir = os.path.join(settings.MEDIA_ROOT, 'upload_chunks', safe_upload_id)
+    os.makedirs(chunks_dir, exist_ok=True)
+    upload_path = os.path.join(chunks_dir, 'uploading.bin')
+    marker_path = os.path.join(chunks_dir, f'{chunk_index:08d}.done')
+
+    mode = 'r+b' if os.path.exists(upload_path) else 'wb'
+    with open(upload_path, mode) as out_file:
+        out_file.seek(chunk_start)
+        for chunk in uploaded_file.chunks():
+            out_file.write(chunk)
+
+    with open(marker_path, 'w', encoding='utf-8') as marker_file:
+        marker_file.write(str(uploaded_file.size))
+
+    present_chunks = [name for name in os.listdir(chunks_dir) if name.endswith('.done')]
+    if len(present_chunks) < total_chunks:
+        return Response({'received': chunk_index, 'complete': False})
+
+    filename, destination = _unique_destination(os.path.basename(original_name))
+    try:
+        for index in range(total_chunks):
+            if not os.path.exists(os.path.join(chunks_dir, f'{index:08d}.done')):
+                return Response({'error': f'Missing chunk {index}.'}, status=400)
+        os.replace(upload_path, destination)
+    except Exception:
+        if os.path.exists(destination):
+            os.remove(destination)
+        raise
+    finally:
+        shutil.rmtree(chunks_dir, ignore_errors=True)
+
+    video, duplicates = _create_video_record(filename, destination, prepare_browser=False)
+    _prepare_browser_copy_in_background(video.id, destination)
+    return Response({
+        'complete': True,
         'video': _serialize_video(video, {}, set()),
         'duplicates': duplicates,
     }, status=201)

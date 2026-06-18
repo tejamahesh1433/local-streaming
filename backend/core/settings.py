@@ -8,7 +8,7 @@ SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'django-insecure-dev-only-CHANG
 DEBUG = os.environ.get('DJANGO_DEBUG', 'false').lower() == 'true'
 
 _hosts = os.environ.get('DJANGO_ALLOWED_HOSTS', '*')
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = [host.strip() for host in _hosts.split(',') if host.strip()]
 
 # Trust the X-Forwarded-Proto header from nginx (which gets it from Cloudflare)
 USE_X_FORWARDED_HOST = True
@@ -63,7 +63,7 @@ WSGI_APPLICATION = 'core.wsgi.application'
 if DEBUG:
     CORS_ALLOW_ALL_ORIGINS = True
 else:
-    CORS_ALLOW_ALL_ORIGINS = True
+    CORS_ALLOW_ALL_ORIGINS = False
 
 # ── Database ──────────────────────────────────────────────────────────────────
 _db_dir = Path(os.environ.get('DJANGO_DB_DIR', str(BASE_DIR)))

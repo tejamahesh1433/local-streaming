@@ -5,7 +5,10 @@ from streamer.models import Video
 from streamer.media_utils import (
     VIDEO_EXTENSIONS,
     detect_media_type,
+    browser_ready_path,
+    ensure_browser_ready_copy,
     generate_thumbnail,
+    needs_browser_ready_copy,
     parse_title,
     probe_video,
     quality_label,
@@ -26,10 +29,20 @@ class Command(BaseCommand):
         removed_count = 0
 
         for video in Video.objects.all():
-            if not os.path.exists(os.path.join(media_dir, video.file_path)):
+            full_path = os.path.join(media_dir, video.file_path)
+            if not os.path.exists(full_path):
                 self.stdout.write(self.style.WARNING(f'Removed (missing file): {video.file_path}'))
                 video.delete()
                 removed_count += 1
+                continue
+
+            ready_path = ensure_browser_ready_copy(full_path)
+            if ready_path != full_path:
+                video.file_path = os.path.relpath(ready_path, media_dir)
+                video.original_filename = os.path.basename(ready_path)
+                video.quality = ''
+                video.save(update_fields=['file_path', 'original_filename', 'quality'])
+                self.stdout.write(self.style.SUCCESS(f'Prepared browser copy: {video.file_path}'))
 
         existing_paths = set(Video.objects.values_list('file_path', flat=True))
 
@@ -40,6 +53,8 @@ class Command(BaseCommand):
         for video in Video.objects.filter(quality=''):
             full_path = os.path.join(media_dir, video.file_path)
             name_without_ext = os.path.splitext(os.path.basename(video.file_path))[0]
+            if name_without_ext.endswith('.browser'):
+                name_without_ext = name_without_ext[:-8]
             parsed = parse_title(name_without_ext)
             probe = probe_video(full_path)
 
@@ -69,12 +84,19 @@ class Command(BaseCommand):
                     continue
 
                 full_path = os.path.join(root, filename)
+                if needs_browser_ready_copy(full_path) and os.path.exists(browser_ready_path(full_path)):
+                    continue
+
+                full_path = ensure_browser_ready_copy(full_path)
+                filename = os.path.basename(full_path)
                 relative_path = os.path.relpath(full_path, media_dir)
 
                 if relative_path in existing_paths:
                     continue
 
                 name_without_ext = os.path.splitext(filename)[0]
+                if name_without_ext.endswith('.browser'):
+                    name_without_ext = name_without_ext[:-8]
                 parsed = parse_title(name_without_ext)
                 probe = probe_video(full_path)
 

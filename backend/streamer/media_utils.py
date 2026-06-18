@@ -118,6 +118,114 @@ def probe_video(path: str) -> dict:
         return {'duration': 0, 'width': None, 'height': None}
 
 
+def probe_codecs(path: str) -> dict:
+    """Return codec/container details used to decide browser compatibility."""
+    try:
+        result = subprocess.run(
+            [
+                'ffprobe', '-v', 'error',
+                '-show_entries', 'stream=index,codec_type,codec_name,profile,width,height',
+                '-show_entries', 'format=format_name',
+                '-of', 'json',
+                path,
+            ],
+            capture_output=True, text=True, timeout=30, check=True,
+        )
+        data = json.loads(result.stdout)
+        video_stream = next((s for s in data.get('streams', []) if s.get('codec_type') == 'video'), {})
+        audio_stream = next((s for s in data.get('streams', []) if s.get('codec_type') == 'audio'), {})
+        fmt = data.get('format', {})
+        return {
+            'format_name': fmt.get('format_name', ''),
+            'video_codec': video_stream.get('codec_name'),
+            'audio_codec': audio_stream.get('codec_name'),
+            'width': video_stream.get('width'),
+            'height': video_stream.get('height'),
+        }
+    except (subprocess.SubprocessError, json.JSONDecodeError, OSError):
+        return {
+            'format_name': '',
+            'video_codec': None,
+            'audio_codec': None,
+            'width': None,
+            'height': None,
+        }
+
+
+def browser_ready_path(path: str) -> str:
+    base, _ext = os.path.splitext(path)
+    return f'{base}.browser.mp4'
+
+
+def needs_browser_ready_copy(path: str) -> bool:
+    if path.endswith('.browser.mp4'):
+        return False
+
+    details = probe_codecs(path)
+    ext = os.path.splitext(path)[1].lower()
+
+    return (
+        ext != '.mp4'
+        or details.get('video_codec') != 'h264'
+        or details.get('audio_codec') != 'aac'
+    )
+
+
+def ensure_browser_ready_copy(path: str) -> str:
+    """Create a browser MP4 copy without slow transcoding unless explicitly enabled."""
+    if not needs_browser_ready_copy(path):
+        return path
+
+    details = probe_codecs(path)
+    output_path = browser_ready_path(path)
+    if os.path.exists(output_path) and os.path.getsize(output_path) > 0:
+        return output_path
+
+    tmp_path = f'{output_path}.tmp'
+    can_remux = details.get('video_codec') == 'h264' and details.get('audio_codec') == 'aac'
+    enable_transcode = os.environ.get('STREAMHUB_ENABLE_TRANSCODE', '').lower() in ('1', 'true', 'yes')
+    if not can_remux and not enable_transcode:
+        return path
+
+    if can_remux:
+        command = [
+            'ffmpeg', '-y',
+            '-i', path,
+            '-map', '0:v:0',
+            '-map', '0:a:0?',
+            '-c', 'copy',
+            '-movflags', '+faststart',
+            tmp_path,
+        ]
+    else:
+        command = [
+            'ffmpeg', '-y',
+            '-i', path,
+            '-vf', "scale='min(1920,iw)':-2",
+            '-c:v', 'libx264',
+            '-profile:v', 'high',
+            '-level', '4.1',
+            '-preset', 'veryfast',
+            '-crf', '24',
+            '-c:a', 'aac',
+            '-b:a', '160k',
+            '-movflags', '+faststart',
+            tmp_path,
+        ]
+
+    try:
+        subprocess.run(
+            command,
+            capture_output=True, timeout=None, check=True,
+        )
+        os.replace(tmp_path, output_path)
+        return output_path
+    except (subprocess.SubprocessError, OSError):
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        return path
+
+
 def _capture_frame(video_path: str, output_path: str, timestamp: float) -> bool:
     try:
         subprocess.run(

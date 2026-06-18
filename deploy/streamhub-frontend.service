@@ -20,10 +20,12 @@ Group=streamhub
 WorkingDirectory=/opt/streamhub/frontend
 
 # PORT tells Next.js which port to bind; keep it matching nginx upstream
-Environment=PORT=3000
+Environment=PORT=3090
 Environment=NODE_ENV=production
+Environment=HOME=/var/lib/streamhub
+Environment=npm_config_cache=/var/lib/streamhub/.npm
 
-ExecStart=/usr/bin/node node_modules/.bin/next start --port 3000
+ExecStart=/usr/bin/node node_modules/.bin/next start --port 3090
 
 Restart=on-failure
 RestartSec=5
